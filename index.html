@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Прогноз погоды</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="app">
+        <header class="header">
+            <h1 class="header__title">Прогноз погоды</h1>
+            <button id="refresh-btn" class="btn btn--refresh" type="button">Обновить</button>
+        </header>
+
+        <main class="main">
+            <section class="current-location">
+                <div class="current-location__header">
+                    <h2 id="location-label" class="current-location__label">Текущее местоположение</h2>
+                    <button id="change-location-btn" class="btn btn--secondary" type="button">Изменить город</button>
+                </div>
+                <div id="weather-container" class="weather-container">
+                    <p class="status-message">Ожидание данных...</p>
+                </div>
+            </section>
+
+            <section class="cities-section">
+                <div class="cities-section__header">
+                    <h2 class="cities-section__title">Дополнительные города</h2>
+                    <button id="add-city-btn" class="btn btn--primary" type="button">Добавить город</button>
+                </div>
+                <div id="cities-list" class="cities-list"></div>
+            </section>
+        </main>
+    </div>
+
+    <div id="city-modal" class="modal modal--hidden">
+        <div class="modal__overlay"></div>
+        <div class="modal__content">
+            <h2 id="modal-title" class="modal__title">Выберите город</h2>
+            <form id="city-form" class="city-form" novalidate>
+                <div class="city-form__field">
+                    <label for="city-input" class="city-form__label">Название города</label>
+                    <input
+                        id="city-input"
+                        class="city-form__input"
+                        type="text"
+                        placeholder="Начните вводить город"
+                        autocomplete="off"
+                    >
+                    <ul id="city-suggestions" class="suggestions suggestions--hidden"></ul>
+                    <p id="city-error" class="city-form__error"></p>
+                </div>
+                <div class="city-form__actions">
+                    <button id="cancel-city-btn" class="btn btn--secondary" type="button">Отмена</button>
+                    <button class="btn btn--primary" type="submit">Добавить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
