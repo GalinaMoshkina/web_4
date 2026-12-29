@@ -249,3 +249,51 @@ body {
         flex-direction: column-reverse;
     }
 }
+
+.forecast-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.forecast-list__item {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.forecast-list__item:last-child {
+    border-bottom: none;
+}
+
+.city-card {
+    background-color: var(--surface-color);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px;
+}
+
+.city-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.city-card__name {
+    font-size: 1.05rem;
+}
+
+.city-card__body {
+    min-height: 60px;
+}
+
+.btn--small {
+    padding: 6px 12px;
+    font-size: 0.85rem;
+}
+
+.cities-list__empty {
+    grid-column: 1 / -1;
+}

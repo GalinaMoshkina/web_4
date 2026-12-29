@@ -72,8 +72,11 @@ const cityError = document.getElementById("city-error");
 const weatherContainer = document.getElementById("weather-container");
 const citiesList = document.getElementById("cities-list");
 const locationLabel = document.getElementById("location-label");
+const modalTitle = document.getElementById("modal-title");
 
 let currentLocation = null;
+let additionalCities = [];
+let modalMode = "current";
 
 function normalize(value) {
     return value.trim().toLowerCase();
@@ -118,7 +121,9 @@ function showSuggestions(cities) {
     citySuggestions.classList.remove("suggestions--hidden");
 }
 
-function openModal() {
+function openModal(mode) {
+    modalMode = mode;
+    modalTitle.textContent = mode === "current" ? "Укажите город" : "Добавить город";
     cityModal.classList.remove("modal--hidden");
 }
 
@@ -147,7 +152,6 @@ function renderForecast(data) {
     const daily = data.daily;
     const list = document.createElement("ul");
     list.className = "forecast-list";
-
     for (let i = 0; i < daily.time.length; i += 1) {
         const item = document.createElement("li");
         item.className = "forecast-list__item";
@@ -155,40 +159,163 @@ function renderForecast(data) {
         item.textContent = `${formatDate(daily.time[i])}: ${description}, от ${daily.temperature_2m_min[i]}° до ${daily.temperature_2m_max[i]}°`;
         list.appendChild(item);
     }
-
-    weatherContainer.innerHTML = "";
-    weatherContainer.appendChild(list);
+    return list;
 }
 
-async function fetchWeather(location) {
-    weatherContainer.innerHTML = "<p class=\"status-message\">Загрузка...</p>";
-
+async function fetchWeatherData(location) {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`;
+    const response = await fetch(url);
+    if (!response.ok) {
+        throw new Error("Ошибка ответа сервера");
+    }
+    return response.json();
+}
 
+async function loadCurrentWeather(location) {
+    weatherContainer.innerHTML = "<p class=\"status-message\">Загрузка...</p>";
     try {
-        const response = await fetch(url);
-        if (!response.ok) {
-            throw new Error("Ошибка ответа сервера");
-        }
-        const data = await response.json();
-        renderForecast(data);
+        const data = await fetchWeatherData(location);
+        weatherContainer.innerHTML = "";
+        weatherContainer.appendChild(renderForecast(data));
     } catch (error) {
         weatherContainer.innerHTML = "<p class=\"status-message\">Ошибка загрузки погоды</p>";
     }
 }
 
-function setLocation(location) {
+async function loadCityWeather(city, container) {
+    container.innerHTML = "<p class=\"status-message\">Загрузка...</p>";
+    try {
+        const data = await fetchWeatherData(city);
+        container.innerHTML = "";
+        container.appendChild(renderForecast(data));
+    } catch (error) {
+        container.innerHTML = "<p class=\"status-message\">Ошибка загрузки</p>";
+    }
+}
+
+function saveState() {
+    localStorage.setItem("weather_state", JSON.stringify({
+        currentLocation: currentLocation,
+        additionalCities: additionalCities
+    }));
+}
+
+function loadState() {
+    try {
+        const raw = localStorage.getItem("weather_state");
+        if (!raw) {
+            return null;
+        }
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== "object") {
+            return null;
+        }
+        return {
+            currentLocation: data.currentLocation || null,
+            additionalCities: Array.isArray(data.additionalCities) ? data.additionalCities : []
+        };
+    } catch (error) {
+        return null;
+    }
+}
+
+function renderCities() {
+    citiesList.innerHTML = "";
+    if (additionalCities.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "status-message cities-list__empty";
+        empty.textContent = "Дополнительные города не добавлены";
+        citiesList.appendChild(empty);
+        return;
+    }
+    additionalCities.forEach((city) => {
+        const card = document.createElement("div");
+        card.className = "city-card";
+        const header = document.createElement("div");
+        header.className = "city-card__header";
+        const name = document.createElement("h3");
+        name.className = "city-card__name";
+        name.textContent = city.name;
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "btn btn--secondary btn--small";
+        removeBtn.textContent = "Удалить";
+        removeBtn.addEventListener("click", () => {
+            additionalCities = additionalCities.filter((c) => c.name !== city.name);
+            saveState();
+            renderCities();
+        });
+        header.appendChild(name);
+        header.appendChild(removeBtn);
+        const body = document.createElement("div");
+        body.className = "city-card__body";
+        card.appendChild(header);
+        card.appendChild(body);
+        citiesList.appendChild(card);
+        loadCityWeather(city, body);
+    });
+}
+
+function setCurrentLocation(location) {
     currentLocation = {
         name: location.name,
         lat: location.lat,
         lon: location.lon
     };
-    locationLabel.textContent = location.name;
-    fetchWeather(currentLocation);
+    additionalCities = additionalCities.filter((c) => c.name !== location.name);
+    locationLabel.textContent = currentLocation.name;
+    saveState();
+    renderCities();
+    loadCurrentWeather(currentLocation);
 }
 
-addCityBtn.addEventListener("click", openModal);
-changeLocationBtn.addEventListener("click", openModal);
+function addAdditionalCity(city) {
+    additionalCities.push({
+        name: city.name,
+        lat: city.lat,
+        lon: city.lon
+    });
+    saveState();
+    renderCities();
+}
+
+function handleGeolocationDenied() {
+    locationLabel.textContent = "Локация не выбрана";
+    weatherContainer.innerHTML = "<p class=\"status-message\">Доступ к геолокации отклонён. Выберите город.</p>";
+    openModal("current");
+}
+
+function initApp() {
+    const state = loadState();
+    if (state && state.currentLocation) {
+        currentLocation = state.currentLocation;
+        additionalCities = state.additionalCities;
+        locationLabel.textContent = currentLocation.name;
+        renderCities();
+        loadCurrentWeather(currentLocation);
+        return;
+    }
+    weatherContainer.innerHTML = "<p class=\"status-message\">Запрос геолокации...</p>";
+    if (!navigator.geolocation) {
+        handleGeolocationDenied();
+        return;
+    }
+    navigator.geolocation.getCurrentPosition(
+        (position) => {
+            setCurrentLocation({
+                name: "Текущее местоположение",
+                lat: position.coords.latitude,
+                lon: position.coords.longitude
+            });
+        },
+        () => {
+            handleGeolocationDenied();
+        }
+    );
+}
+
+addCityBtn.addEventListener("click", () => openModal("add"));
+changeLocationBtn.addEventListener("click", () => openModal("current"));
 cancelCityBtn.addEventListener("click", closeModal);
 cityModal.querySelector(".modal__overlay").addEventListener("click", closeModal);
 
@@ -204,14 +331,29 @@ cityForm.addEventListener("submit", (event) => {
         cityError.textContent = "Город не найден. Выберите город из списка.";
         return;
     }
+    if (modalMode === "add") {
+        if (additionalCities.some((c) => c.name === city.name)) {
+            cityError.textContent = "Этот город уже добавлен.";
+            return;
+        }
+        if (currentLocation && currentLocation.name === city.name) {
+            cityError.textContent = "Этот город уже является текущим.";
+            return;
+        }
+        addAdditionalCity(city);
+    } else {
+        setCurrentLocation(city);
+    }
     closeModal();
-    setLocation(city);
 });
 
 refreshBtn.addEventListener("click", () => {
-    if (!currentLocation) {
+    if (currentLocation) {
+        loadCurrentWeather(currentLocation);
+    } else {
         weatherContainer.innerHTML = "<p class=\"status-message\">Локация не выбрана</p>";
-        return;
     }
-    fetchWeather(currentLocation);
+    renderCities();
 });
+
+initApp();
