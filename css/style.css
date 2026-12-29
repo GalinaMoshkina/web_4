@@ -339,3 +339,9 @@ body {
 .suggestions__item--active {
     background-color: #eff6ff;
 }
+.city-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+}

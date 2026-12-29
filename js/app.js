@@ -332,6 +332,15 @@ function renderCities() {
         const name = document.createElement("h3");
         name.className = "city-card__name";
         name.textContent = city.name;
+        const actions = document.createElement("div");
+        actions.className = "city-card__actions";
+        const promoteBtn = document.createElement("button");
+        promoteBtn.type = "button";
+        promoteBtn.className = "btn btn--secondary btn--small";
+        promoteBtn.textContent = "Сделать текущим";
+        promoteBtn.addEventListener("click", () => {
+            setCurrentLocation(city);
+        });
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";
         removeBtn.className = "btn btn--secondary btn--small";
@@ -341,8 +350,10 @@ function renderCities() {
             saveState();
             renderCities();
         });
+        actions.appendChild(promoteBtn);
+        actions.appendChild(removeBtn);
         header.appendChild(name);
-        header.appendChild(removeBtn);
+        header.appendChild(actions);
         const body = document.createElement("div");
         body.className = "city-card__body";
         card.appendChild(header);
