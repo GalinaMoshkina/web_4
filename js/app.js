@@ -36,6 +36,30 @@ const CITIES = [
     { name: "Стамбул", lat: 41.0082, lon: 28.9784 }
 ];
 
+const WEATHER_DESCRIPTIONS = {
+    0: "Ясно",
+    1: "Преимущественно ясно",
+    2: "Переменная облачность",
+    3: "Пасмурно",
+    45: "Туман",
+    48: "Туман с изморозью",
+    51: "Слабая морось",
+    53: "Морось",
+    55: "Сильная морось",
+    61: "Небольшой дождь",
+    63: "Дождь",
+    65: "Сильный дождь",
+    71: "Небольшой снег",
+    73: "Снег",
+    75: "Сильный снег",
+    80: "Небольшой ливень",
+    81: "Ливень",
+    82: "Сильный ливень",
+    95: "Гроза",
+    96: "Гроза с градом",
+    99: "Сильная гроза с градом"
+};
+
 const refreshBtn = document.getElementById("refresh-btn");
 const changeLocationBtn = document.getElementById("change-location-btn");
 const addCityBtn = document.getElementById("add-city-btn");
@@ -49,7 +73,7 @@ const weatherContainer = document.getElementById("weather-container");
 const citiesList = document.getElementById("cities-list");
 const locationLabel = document.getElementById("location-label");
 
-let selectedCity = null;
+let currentLocation = null;
 
 function normalize(value) {
     return value.trim().toLowerCase();
@@ -86,7 +110,6 @@ function showSuggestions(cities) {
         item.addEventListener("mousedown", (event) => {
             event.preventDefault();
             cityInput.value = city.name;
-            selectedCity = city;
             cityError.textContent = "";
             hideSuggestions();
         });
@@ -103,8 +126,65 @@ function closeModal() {
     cityModal.classList.add("modal--hidden");
     cityInput.value = "";
     cityError.textContent = "";
-    selectedCity = null;
     hideSuggestions();
+}
+
+function getWeatherDescription(code) {
+    return WEATHER_DESCRIPTIONS[code] || "Неизвестно";
+}
+
+function formatDate(dateString) {
+    const parts = dateString.split("-");
+    const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    return date.toLocaleDateString("ru-RU", {
+        weekday: "short",
+        day: "numeric",
+        month: "short"
+    });
+}
+
+function renderForecast(data) {
+    const daily = data.daily;
+    const list = document.createElement("ul");
+    list.className = "forecast-list";
+
+    for (let i = 0; i < daily.time.length; i += 1) {
+        const item = document.createElement("li");
+        item.className = "forecast-list__item";
+        const description = getWeatherDescription(daily.weathercode[i]);
+        item.textContent = `${formatDate(daily.time[i])}: ${description}, от ${daily.temperature_2m_min[i]}° до ${daily.temperature_2m_max[i]}°`;
+        list.appendChild(item);
+    }
+
+    weatherContainer.innerHTML = "";
+    weatherContainer.appendChild(list);
+}
+
+async function fetchWeather(location) {
+    weatherContainer.innerHTML = "<p class=\"status-message\">Загрузка...</p>";
+
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`;
+
+    try {
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error("Ошибка ответа сервера");
+        }
+        const data = await response.json();
+        renderForecast(data);
+    } catch (error) {
+        weatherContainer.innerHTML = "<p class=\"status-message\">Ошибка загрузки погоды</p>";
+    }
+}
+
+function setLocation(location) {
+    currentLocation = {
+        name: location.name,
+        lat: location.lat,
+        lon: location.lon
+    };
+    locationLabel.textContent = location.name;
+    fetchWeather(currentLocation);
 }
 
 addCityBtn.addEventListener("click", openModal);
@@ -114,7 +194,6 @@ cityModal.querySelector(".modal__overlay").addEventListener("click", closeModal)
 
 cityInput.addEventListener("input", () => {
     cityError.textContent = "";
-    selectedCity = null;
     showSuggestions(filterCities(cityInput.value));
 });
 
@@ -125,11 +204,14 @@ cityForm.addEventListener("submit", (event) => {
         cityError.textContent = "Город не найден. Выберите город из списка.";
         return;
     }
-    selectedCity = city;
-    locationLabel.textContent = city.name;
     closeModal();
+    setLocation(city);
 });
 
 refreshBtn.addEventListener("click", () => {
-    weatherContainer.innerHTML = "<p class=\"status-message\">Обновление данных...</p>";
+    if (!currentLocation) {
+        weatherContainer.innerHTML = "<p class=\"status-message\">Локация не выбрана</p>";
+        return;
+    }
+    fetchWeather(currentLocation);
 });
