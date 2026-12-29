@@ -79,6 +79,7 @@ let currentLocation = null;
 let additionalCities = [];
 let modalMode = "current";
 let activeRequests = 0;
+let activeSuggestionIndex = -1;
 
 function normalize(value) {
     return value.trim().toLowerCase();
@@ -100,10 +101,18 @@ function filterCities(query) {
 function hideSuggestions() {
     citySuggestions.classList.add("suggestions--hidden");
     citySuggestions.innerHTML = "";
+    activeSuggestionIndex = -1;
+}
+
+function updateActiveSuggestion(items) {
+    items.forEach((item, index) => {
+        item.classList.toggle("suggestions__item--active", index === activeSuggestionIndex);
+    });
 }
 
 function showSuggestions(cities) {
     citySuggestions.innerHTML = "";
+    activeSuggestionIndex = -1;
     if (cities.length === 0) {
         hideSuggestions();
         return;
@@ -162,7 +171,49 @@ function formatDate(dateString) {
     });
 }
 
+function renderCurrentWeather(current) {
+    const block = document.createElement("div");
+    block.className = "current-weather";
+
+    const temp = document.createElement("p");
+    temp.className = "current-weather__temp";
+    temp.textContent = `${current.temperature_2m}°`;
+
+    const desc = document.createElement("p");
+    desc.className = "current-weather__desc";
+    const code = current.weather_code ?? current.weathercode;
+    desc.textContent = getWeatherDescription(code);
+
+    const detailsParts = [];
+    if (current.relative_humidity_2m != null) {
+        detailsParts.push(`Влажность ${current.relative_humidity_2m}%`);
+    }
+    if (current.wind_speed_10m != null) {
+        detailsParts.push(`Ветер ${current.wind_speed_10m} км/ч`);
+    }
+    if (detailsParts.length > 0) {
+        const details = document.createElement("p");
+        details.className = "current-weather__details";
+        details.textContent = detailsParts.join(" · ");
+        block.appendChild(temp);
+        block.appendChild(desc);
+        block.appendChild(details);
+    } else {
+        block.appendChild(temp);
+        block.appendChild(desc);
+    }
+
+    return block;
+}
+
 function renderForecast(data) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "weather-wrapper";
+
+    if (data.current) {
+        wrapper.appendChild(renderCurrentWeather(data.current));
+    }
+
     const daily = data.daily;
     const list = document.createElement("ul");
     list.className = "forecast-list";
@@ -173,7 +224,9 @@ function renderForecast(data) {
         item.textContent = `${formatDate(daily.time[i])}: ${description}, от ${daily.temperature_2m_min[i]}° до ${daily.temperature_2m_max[i]}°`;
         list.appendChild(item);
     }
-    return list;
+    wrapper.appendChild(list);
+
+    return wrapper;
 }
 
 function renderStatus(container, message, retryFn) {
@@ -196,7 +249,7 @@ async function fetchWeatherData(location) {
     activeRequests += 1;
     updateRefreshState();
     try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`;
         const response = await fetch(url);
         if (!response.ok) {
             throw new Error("Ошибка ответа сервера");
@@ -322,9 +375,9 @@ function addAdditionalCity(city) {
     renderCities();
 }
 
-function handleGeolocationDenied() {
+function handleGeolocationError(message) {
     locationLabel.textContent = "Локация не выбрана";
-    renderStatus(weatherContainer, "Доступ к геолокации отклонён. Выберите город.");
+    renderStatus(weatherContainer, message);
     openModal("current");
 }
 
@@ -340,7 +393,7 @@ function initApp() {
     }
     renderStatus(weatherContainer, "Запрос геолокации...");
     if (!navigator.geolocation) {
-        handleGeolocationDenied();
+        handleGeolocationError("Геолокация недоступна в вашем браузере. Выберите город.");
         return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -351,8 +404,14 @@ function initApp() {
                 lon: position.coords.longitude
             });
         },
-        () => {
-            handleGeolocationDenied();
+        (error) => {
+            let message = "Доступ к геолокации отклонён. Выберите город.";
+            if (error && error.code === 2) {
+                message = "Местоположение недоступно. Выберите город.";
+            } else if (error && error.code === 3) {
+                message = "Не удалось определить местоположение. Выберите город.";
+            }
+            handleGeolocationError(message);
         }
     );
 }
@@ -365,6 +424,40 @@ cityModal.querySelector(".modal__overlay").addEventListener("click", closeModal)
 cityInput.addEventListener("input", () => {
     cityError.textContent = "";
     showSuggestions(filterCities(cityInput.value));
+});
+
+cityInput.addEventListener("keydown", (event) => {
+    const items = citySuggestions.querySelectorAll(".suggestions__item");
+    if (items.length === 0) {
+        if (event.key === "Escape") {
+            return;
+        }
+        return;
+    }
+    if (event.key === "ArrowDown") {
+        event.preventDefault();
+        activeSuggestionIndex = (activeSuggestionIndex + 1) % items.length;
+        updateActiveSuggestion(items);
+    } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        activeSuggestionIndex = activeSuggestionIndex <= 0 ? items.length - 1 : activeSuggestionIndex - 1;
+        updateActiveSuggestion(items);
+    } else if (event.key === "Enter" && activeSuggestionIndex >= 0) {
+        event.preventDefault();
+        const item = items[activeSuggestionIndex];
+        cityInput.value = item.textContent;
+        cityError.textContent = "";
+        hideSuggestions();
+    } else if (event.key === "Escape") {
+        hideSuggestions();
+        event.stopPropagation();
+    }
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !cityModal.classList.contains("modal--hidden")) {
+        closeModal();
+    }
 });
 
 cityForm.addEventListener("submit", (event) => {

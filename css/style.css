@@ -306,3 +306,36 @@ body {
     opacity: 0.6;
     cursor: not-allowed;
 }
+
+.weather-wrapper {
+    display: flex;
+    flex-direction: column;
+}
+
+.current-weather {
+    text-align: center;
+    padding: 8px 0 16px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.current-weather__temp {
+    font-size: 2.5rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.current-weather__desc {
+    font-size: 1.05rem;
+    margin-top: 8px;
+}
+
+.current-weather__details {
+    font-size: 0.9rem;
+    color: var(--muted-color);
+    margin-top: 6px;
+}
+
+.suggestions__item--active {
+    background-color: #eff6ff;
+}
