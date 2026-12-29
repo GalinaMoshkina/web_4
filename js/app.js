@@ -69,6 +69,7 @@ const cityForm = document.getElementById("city-form");
 const cityInput = document.getElementById("city-input");
 const citySuggestions = document.getElementById("city-suggestions");
 const cityError = document.getElementById("city-error");
+const citySubmitBtn = document.getElementById("city-submit-btn");
 const weatherContainer = document.getElementById("weather-container");
 const citiesList = document.getElementById("cities-list");
 const locationLabel = document.getElementById("location-label");
@@ -77,6 +78,7 @@ const modalTitle = document.getElementById("modal-title");
 let currentLocation = null;
 let additionalCities = [];
 let modalMode = "current";
+let activeRequests = 0;
 
 function normalize(value) {
     return value.trim().toLowerCase();
@@ -121,10 +123,22 @@ function showSuggestions(cities) {
     citySuggestions.classList.remove("suggestions--hidden");
 }
 
+function updateRefreshState() {
+    if (activeRequests > 0) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "Обновление...";
+    } else {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = "Обновить";
+    }
+}
+
 function openModal(mode) {
     modalMode = mode;
     modalTitle.textContent = mode === "current" ? "Укажите город" : "Добавить город";
+    citySubmitBtn.textContent = mode === "current" ? "Указать" : "Добавить";
     cityModal.classList.remove("modal--hidden");
+    cityInput.focus();
 }
 
 function closeModal() {
@@ -162,34 +176,63 @@ function renderForecast(data) {
     return list;
 }
 
-async function fetchWeatherData(location) {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`;
-    const response = await fetch(url);
-    if (!response.ok) {
-        throw new Error("Ошибка ответа сервера");
+function renderStatus(container, message, retryFn) {
+    container.innerHTML = "";
+    const text = document.createElement("p");
+    text.className = "status-message";
+    text.textContent = message;
+    container.appendChild(text);
+    if (retryFn) {
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "btn btn--secondary btn--small status-retry";
+        retryBtn.textContent = "Повторить";
+        retryBtn.addEventListener("click", retryFn);
+        container.appendChild(retryBtn);
     }
-    return response.json();
+}
+
+async function fetchWeatherData(location) {
+    activeRequests += 1;
+    updateRefreshState();
+    try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`;
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error("Ошибка ответа сервера");
+        }
+        return await response.json();
+    } finally {
+        activeRequests -= 1;
+        updateRefreshState();
+    }
 }
 
 async function loadCurrentWeather(location) {
-    weatherContainer.innerHTML = "<p class=\"status-message\">Загрузка...</p>";
+    renderStatus(weatherContainer, "Загрузка...");
     try {
         const data = await fetchWeatherData(location);
         weatherContainer.innerHTML = "";
         weatherContainer.appendChild(renderForecast(data));
     } catch (error) {
-        weatherContainer.innerHTML = "<p class=\"status-message\">Ошибка загрузки погоды</p>";
+        renderStatus(weatherContainer, "Ошибка загрузки погоды", () => loadCurrentWeather(location));
     }
 }
 
 async function loadCityWeather(city, container) {
-    container.innerHTML = "<p class=\"status-message\">Загрузка...</p>";
+    renderStatus(container, "Загрузка...");
     try {
         const data = await fetchWeatherData(city);
+        if (!container.isConnected) {
+            return;
+        }
         container.innerHTML = "";
         container.appendChild(renderForecast(data));
     } catch (error) {
-        container.innerHTML = "<p class=\"status-message\">Ошибка загрузки</p>";
+        if (!container.isConnected) {
+            return;
+        }
+        renderStatus(container, "Ошибка загрузки", () => loadCityWeather(city, container));
     }
 }
 
@@ -281,7 +324,7 @@ function addAdditionalCity(city) {
 
 function handleGeolocationDenied() {
     locationLabel.textContent = "Локация не выбрана";
-    weatherContainer.innerHTML = "<p class=\"status-message\">Доступ к геолокации отклонён. Выберите город.</p>";
+    renderStatus(weatherContainer, "Доступ к геолокации отклонён. Выберите город.");
     openModal("current");
 }
 
@@ -295,7 +338,7 @@ function initApp() {
         loadCurrentWeather(currentLocation);
         return;
     }
-    weatherContainer.innerHTML = "<p class=\"status-message\">Запрос геолокации...</p>";
+    renderStatus(weatherContainer, "Запрос геолокации...");
     if (!navigator.geolocation) {
         handleGeolocationDenied();
         return;
@@ -351,7 +394,7 @@ refreshBtn.addEventListener("click", () => {
     if (currentLocation) {
         loadCurrentWeather(currentLocation);
     } else {
-        weatherContainer.innerHTML = "<p class=\"status-message\">Локация не выбрана</p>";
+        renderStatus(weatherContainer, "Локация не выбрана");
     }
     renderCities();
 });

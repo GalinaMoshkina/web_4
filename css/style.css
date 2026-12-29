@@ -297,3 +297,12 @@ body {
 .cities-list__empty {
     grid-column: 1 / -1;
 }
+.status-retry {
+    display: block;
+    margin: 12px auto 0;
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
